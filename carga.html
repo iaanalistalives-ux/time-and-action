@@ -1276,6 +1276,8 @@ $('bReint').addEventListener('click', function(){ sinError(); if (ST.sig) abrir(
 
 /* para pruebas y para el bloque de Excel */
 window.TA_LLENADO = { estado: function(){ return ST; } };
+/* trabajo sin guardar: lo consulta la ventana que abre esta pantalla y el aviso de versión */
+window.lsTrabajoPendiente = function(){ return !!(ST.sucio && ST.puede && $('modal').classList.contains('on')); };
 iniciar();
 })();
 </script>

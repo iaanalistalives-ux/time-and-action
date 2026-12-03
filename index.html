@@ -847,6 +847,7 @@ input[type=search]{font-weight:400;color:#333;min-width:220px;}
         <button type="button" data-e="Despachado">Despachados</button>
         <button type="button" data-e="">Todos</button>
       </div>
+      <button type="button" class="btn primary lsSubBtn" id="bSubir">+ Registrar</button>
     </div>
     <div class="g" id="gTa" hidden>
       <button type="button" class="btn" id="bVolver">‹ Volver</button>
@@ -1007,14 +1008,17 @@ function rango(P){
 
 /* ============================================================== inicio */
 function iniciar(){
+  var cliSel = $('fCli').value;
   api('permiso').then(function(p){
     if (!p || !p.puede_ver){ sinPermiso(); return; }
+    document.documentElement.classList.toggle('lsSubSi', !!p.puede_editar);
     return Promise.all([api('clientes'), api('pedidos')]).then(function(r){
       ST.cli = r[0].clientes || []; ST.ped = (r[1].pedidos || []).filter(function(x){ return x.estado !== 'Anulado'; });
       if (r[1].hoy){ ST.hoy = d(r[1].hoy); }
       var conTa = {}; ST.ped.forEach(function(x){ conTa[x.sigla] = 1; });
       $('fCli').innerHTML = '<option value="">Todos los clientes</option>' + ST.cli.filter(function(c){ return conTa[c.sigla]; })
         .map(function(c){ return '<option value="' + c.sigla + '">' + esc(c.nombre) + '</option>'; }).join('');
+      if (cliSel) $('fCli').value = cliSel; if (!$('fCli').value) $('fCli').value = '';
       leerHash();
     });
   }).catch(function(e){
@@ -1283,6 +1287,7 @@ window.TA_CONSULTA = {
   filtros: function(){ var f = [ST.est || 'Todos los estados']; if ($('fCli').value) f.push($('fCli').selectedOptions[0].textContent); if ($('fBus').value.trim()) f.push('búsqueda "' + $('fBus').value.trim() + '"'); return f.join(' · '); },
   resumen: resumen, estado: estH, atraso: atraso
 };
+window.lsSubirFin = function(){ iniciar(); };   /* al cerrar la ventana de subir, se vuelve a leer */
 iniciar();
 })();
 </script>
@@ -2978,6 +2983,55 @@ button.lsTemaBtn .lsTemaTxt{display:none;font-size:13px;font-weight:700}
   inicio();
 }catch(e){try{document.documentElement.classList.remove('lsTemaPrep');}catch(_){}}})();</script>
 <!-- ===== fin lives-tema v1 (final) ===== -->
+<!-- ===== lives-subir v1 · 2026-12-03 · la pantalla de subir se abre en una ventana dentro de la consulta. La pantalla llama
+     pone la clase lsSubSi en <html> si la base da permiso: sin permiso el botón no se ve (y la base igual rechaza). ===== -->
+<style id="lsSubCss">
+.lsSubBtn{display:none!important}
+html.lsSubSi .lsSubBtn{display:inline-flex!important;align-items:center}
+#lsSubV{position:fixed;inset:0;z-index:5000;background:rgba(14,59,54,.55);display:none;padding:2vh 2vw}
+#lsSubV.on{display:flex}
+#lsSubV .lsSubCaja{flex:1;min-width:0;display:flex;flex-direction:column;background:#F1F6F4;border-radius:14px;overflow:hidden;box-shadow:0 14px 40px rgba(0,0,0,.3)}
+#lsSubV .lsSubTop{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px;background:#fff;border-bottom:1px solid #E3ECE9;font:700 14px Calibri,Arial,sans-serif;color:#0E3B36}
+#lsSubV .lsSubT{flex:1;min-width:0}
+#lsSubV .lsSubP{display:none;align-items:center;gap:8px;flex-wrap:wrap;color:#B45309}
+#lsSubV .lsSubP.on{display:flex}
+#lsSubV .lsSubTop button{font:700 14px Calibri,Arial,sans-serif;min-height:40px;padding:6px 14px;border-radius:8px;border:1px solid #D5E0DC;background:#fff;color:#0F7A5A;cursor:pointer}
+#lsSubV iframe{flex:1;width:100%;border:0;background:#F1F6F4}
+html[data-tema="oscuro"] #lsSubV .lsSubCaja,html[data-tema="oscuro"] #lsSubV iframe{background:#0A1C19}
+html[data-tema="oscuro"] #lsSubV .lsSubTop{background:#112A25;border-color:#24433C;color:#E3ECE9}
+html[data-tema="oscuro"] #lsSubV .lsSubTop button{background:#112A25;border-color:#2F524A;color:#7FD1B4}
+html[data-tema="oscuro"] #lsSubV .lsSubP{color:#F0B429}
+@media(max-width:700px){#lsSubV{padding:0}#lsSubV .lsSubCaja{border-radius:0}#lsSubV .lsSubTop button{min-height:44px}}
+@media print{#lsSubV,.lsSubBtn{display:none!important}}
+</style>
+<div id="lsSubV" role="dialog" aria-modal="true" aria-label="Registrar Time &amp; Action"><div class="lsSubCaja"><div class="lsSubTop"><span class="lsSubT">Registrar Time &amp; Action</span>
+<span class="lsSubP" id="lsSubP">¿Salir sin guardar? <button type="button" id="lsSubNo">Seguir aquí</button><button type="button" id="lsSubSi">Salir</button></span>
+<button type="button" id="lsSubX">✕ Cerrar</button></div><iframe id="lsSubF" title="Registrar Time &amp; Action"></iframe></div></div>
+<script id="lsSubJs">(function(){
+  'use strict';
+  var v=document.getElementById('lsSubV'),f=document.getElementById('lsSubF'),p=document.getElementById('lsSubP'),foco=null;
+  function pend(){try{var w=f.contentWindow;return typeof w.lsTrabajoPendiente==='function'&&!!w.lsTrabajoPendiente();}catch(e){return false;}}
+  function cerrar(forzar){
+    if(!forzar&&pend()){p.classList.add('on');return;}
+    p.classList.remove('on');v.classList.remove('on');f.src='about:blank';document.body.style.overflow='';
+    if(foco)try{foco.focus();}catch(e){}
+    try{if(window.lsSubirFin)window.lsSubirFin();}catch(e){}
+  }
+  window.LSSUBIR={
+    abrir:function(){
+      var u=new URL('carga.html',location.href),q='';try{q=new URLSearchParams(location.search).get('usuario')||'';}catch(e){}
+      if(q)u.searchParams.set('usuario',q);var h=document.getElementById('fCli').value;if(h)u.hash=h;
+      foco=document.activeElement;p.classList.remove('on');f.src=u.toString();v.classList.add('on');document.body.style.overflow='hidden';
+    }};
+  /* mientras la ventana está abierta no sale el aviso de versión nueva de esta pantalla */
+  window.lsTrabajoPendiente=function(){return v.classList.contains('on');};
+  document.addEventListener('click',function(e){if(e.target.closest&&e.target.closest('.lsSubBtn'))window.LSSUBIR.abrir();});
+  document.getElementById('lsSubX').onclick=function(){cerrar(false);};
+  document.getElementById('lsSubSi').onclick=function(){cerrar(true);};
+  document.getElementById('lsSubNo').onclick=function(){p.classList.remove('on');};
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&v.classList.contains('on'))cerrar(false);});
+})();</script>
+<!-- ===== fin lives-subir v1 ===== -->
 <script>window.LS_BOT={pagina:(function(){try{return window.parent!==window&&window.parent.location.host===location.host;}catch(e){return false;}})()?'':'TAC-VER',llave:'sb_publishable_1g-n6UT70EUlNAo8Lyc04w_jKR4LpXZ',botones:{"TAC-CLI": "button[data-v=\"cli\"]", "TAC-INT": "button[data-v=\"int\"]", "TAC-PDF": "#bPdf"}};</script>
 <!-- ===== lives-botones v1 · 2026-12-02 · control de botones por persona (bot_api). La pantalla declara window.LS_BOT = {pagina, botones:{CODIGO:selector}}.
      Esconde lo apagado y anota el uso. Si la base no responde, todo se ve. No reemplaza los permisos de guardar. ===== -->
